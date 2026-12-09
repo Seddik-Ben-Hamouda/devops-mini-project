@@ -38,8 +38,28 @@ function createApp(repo) {
     return id;
   };
 
+  app.get('/api/tasks/stats', async (req, res, next) => {
+    try {
+      const rows = await repo.list();
+      const done = rows.filter((t) => t.done).length;
+      res.json({ total: rows.length, done, pending: rows.length - done });
+    } catch (e) { next(e); }
+  });
   app.get('/api/tasks', async (req, res, next) => {
-    try { res.json(await repo.list()); } catch (e) { next(e); }
+    try {
+      let rows = await repo.list();
+      const { done } = req.query;
+      if (done !== undefined) {
+        if (done !== 'true' && done !== 'false') return res.status(400).json({ error: 'done must be true or false' });
+        rows = rows.filter((t) => t.done === (done === 'true'));
+      }
+      const { q } = req.query;
+      if (typeof q === 'string' && q.trim()) {
+        const needle = q.trim().toLowerCase();
+        rows = rows.filter((t) => t.title.toLowerCase().includes(needle));
+      }
+      res.json(rows);
+    } catch (e) { next(e); }
   });
   app.post('/api/tasks', async (req, res, next) => {
     try {

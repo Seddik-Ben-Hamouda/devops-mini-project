@@ -73,3 +73,34 @@ test('GET /metrics exposes Prometheus metrics', async () => {
   assert.match(text, /process_cpu_user_seconds_total/);
   assert.match(text, /http_request_duration_seconds_count\{[^}]*route="\/health"/);
 });
+
+test('GET /api/tasks filters by done', async () => {
+  const a = await (await call('POST', '/api/tasks', { title: 'filter-a' })).json();
+  const b = await (await call('POST', '/api/tasks', { title: 'filter-b' })).json();
+  await call('PUT', `/api/tasks/${a.id}`, { done: true });
+  let list = await (await call('GET', '/api/tasks?done=true')).json();
+  assert.ok(list.some((t) => t.id === a.id) && list.every((t) => t.done === true));
+  list = await (await call('GET', '/api/tasks?done=false')).json();
+  assert.ok(list.some((t) => t.id === b.id) && list.every((t) => t.done === false));
+  assert.strictEqual((await call('GET', '/api/tasks?done=maybe')).status, 400);
+});
+
+test('GET /api/tasks/stats returns counts', async () => {
+  const all = await (await call('GET', '/api/tasks')).json();
+  const done = all.filter((t) => t.done).length;
+  const r = await call('GET', '/api/tasks/stats');
+  assert.strictEqual(r.status, 200);
+  assert.deepStrictEqual(await r.json(), { total: all.length, done, pending: all.length - done });
+});
+
+test('GET /api/tasks searches by title, combinable with done', async () => {
+  const a = await (await call('POST', '/api/tasks', { title: 'Zebra Alpha' })).json();
+  const b = await (await call('POST', '/api/tasks', { title: 'zebra beta' })).json();
+  await call('PUT', `/api/tasks/${a.id}`, { done: true });
+  let list = await (await call('GET', '/api/tasks?q=ZEBRA')).json();
+  assert.deepStrictEqual(list.map((t) => t.id).sort(), [a.id, b.id].sort());
+  list = await (await call('GET', '/api/tasks?q=zebra&done=false')).json();
+  assert.deepStrictEqual(list.map((t) => t.id), [b.id]);
+  list = await (await call('GET', '/api/tasks?q=nomatchxyz')).json();
+  assert.strictEqual(list.length, 0);
+});
