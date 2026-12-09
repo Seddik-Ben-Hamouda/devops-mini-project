@@ -92,3 +92,15 @@ test('GET /api/tasks/stats returns counts', async () => {
   assert.strictEqual(r.status, 200);
   assert.deepStrictEqual(await r.json(), { total: all.length, done, pending: all.length - done });
 });
+
+test('GET /api/tasks searches by title, combinable with done', async () => {
+  const a = await (await call('POST', '/api/tasks', { title: 'Zebra Alpha' })).json();
+  const b = await (await call('POST', '/api/tasks', { title: 'zebra beta' })).json();
+  await call('PUT', `/api/tasks/${a.id}`, { done: true });
+  let list = await (await call('GET', '/api/tasks?q=ZEBRA')).json();
+  assert.deepStrictEqual(list.map((t) => t.id).sort(), [a.id, b.id].sort());
+  list = await (await call('GET', '/api/tasks?q=zebra&done=false')).json();
+  assert.deepStrictEqual(list.map((t) => t.id), [b.id]);
+  list = await (await call('GET', '/api/tasks?q=nomatchxyz')).json();
+  assert.strictEqual(list.length, 0);
+});

@@ -53,6 +53,11 @@ function createApp(repo) {
         if (done !== 'true' && done !== 'false') return res.status(400).json({ error: 'done must be true or false' });
         rows = rows.filter((t) => t.done === (done === 'true'));
       }
+      const { q } = req.query;
+      if (typeof q === 'string' && q.trim()) {
+        const needle = q.trim().toLowerCase();
+        rows = rows.filter((t) => t.title.toLowerCase().includes(needle));
+      }
       res.json(rows);
     } catch (e) { next(e); }
   });
