@@ -16,6 +16,7 @@ export default function App() {
   const [title, setTitle] = useState('');
   const [editing, setEditing] = useState(null); // { id, title }
   const [error, setError] = useState('');
+  const [filter, setFilter] = useState('all');
 
   const load = () => request(API).then(setTasks).catch((e) => setError(e.message));
   useEffect(() => { load(); }, []);
@@ -39,6 +40,9 @@ export default function App() {
     setEditing(null);
   });
 
+  const doneCount = tasks.filter((t) => t.done).length;
+  const visible = tasks.filter((t) => filter === 'all' || (filter === 'done' ? t.done : !t.done));
+
   return (
     <main>
       <h1>Task Manager - MP5 DevOps (v2)</h1>
@@ -47,8 +51,18 @@ export default function App() {
         <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="New task" maxLength={200} aria-label="New task" />
         <button type="submit">Add</button>
       </form>
+      <div className="toolbar">
+        <span className="counter">{tasks.length} tasks · {doneCount} done</span>
+        <div className="tabs">
+          {['all', 'active', 'done'].map((f) => (
+            <button key={f} type="button" className={filter === f ? 'tab active' : 'tab'} onClick={() => setFilter(f)} aria-pressed={filter === f}>
+              {f[0].toUpperCase() + f.slice(1)}
+            </button>
+          ))}
+        </div>
+      </div>
       <ul>
-        {tasks.map((t) => (
+        {visible.map((t) => (
           <li key={t.id}>
             <input type="checkbox" checked={t.done} onChange={() => toggle(t)} aria-label="done" />
             {editing?.id === t.id ? (
