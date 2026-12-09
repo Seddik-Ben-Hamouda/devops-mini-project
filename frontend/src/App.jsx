@@ -16,9 +16,10 @@ export default function App() {
   const [title, setTitle] = useState('');
   const [editing, setEditing] = useState(null); // { id, title }
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState('all');
 
-  const load = () => request(API).then(setTasks).catch((e) => setError(e.message));
+  const load = () => request(API).then(setTasks).catch((e) => setError(e.message)).finally(() => setLoading(false));
   useEffect(() => { load(); }, []);
 
   const run = async (fn) => {
@@ -46,7 +47,12 @@ export default function App() {
   return (
     <main>
       <h1>Task Manager - MP5 DevOps (v2)</h1>
-      {error && <p className="error" role="alert">{error}</p>}
+      {error && (
+        <div className="error" role="alert">
+          <span>{error}</span>
+          <button type="button" className="dismiss" onClick={() => setError('')} aria-label="Dismiss error">×</button>
+        </div>
+      )}
       <form onSubmit={add}>
         <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="New task" maxLength={200} aria-label="New task" />
         <button type="submit">Add</button>
@@ -61,6 +67,7 @@ export default function App() {
           ))}
         </div>
       </div>
+      {loading && <p className="state">Loading tasks…</p>}
       <ul>
         {visible.map((t) => (
           <li key={t.id}>
@@ -81,7 +88,8 @@ export default function App() {
           </li>
         ))}
       </ul>
-      {tasks.length === 0 && <p>No tasks yet.</p>}
+      {!loading && tasks.length === 0 && <p className="state">No tasks yet. Add your first one above!</p>}
+      {!loading && tasks.length > 0 && visible.length === 0 && <p className="state">No {filter} tasks.</p>}
     </main>
   );
 }
