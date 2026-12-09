@@ -1,107 +1,205 @@
-# Task Manager - 3-tier DevOps mini-project (Lab 5)
+<h1 align="center">Task Manager</h1>
 
-React (Vite, served by nginx) -> Node.js/Express API -> PostgreSQL.
-Containerised with Docker, orchestrated on Kubernetes (Minikube or Docker Desktop),
-delivered by a GitHub Actions pipeline.
+<p align="center">
+  <strong>Three-tier DevOps mini-project | Lab 5</strong><br>
+  A React application, Node.js API, and PostgreSQL database—containerized with Docker,
+  orchestrated with Kubernetes, and delivered through GitHub Actions.
+</p>
 
+## Contents
+
+- [Overview](#overview)
+- [Architecture](#architecture)
+- [Project structure](#project-structure)
+- [Run locally with Docker Compose](#run-locally-with-docker-compose)
+- [Run tests](#run-tests)
+- [Deploy to Kubernetes](#deploy-to-kubernetes)
+- [CI/CD with GitHub Actions](#cicd-with-github-actions)
+- [Lab demonstration](#lab-demonstration)
+- [Team workflow and attribution](#team-workflow-and-attribution)
+- [Security notes](#security-notes)
+
+## Overview
+
+This project demonstrates a containerized, three-tier task manager:
+
+| Tier | Technology | Purpose |
+| --- | --- | --- |
+| Frontend | React, Vite, and Nginx | User interface; Nginx forwards `/api` requests to the backend |
+| Backend | Node.js, Express, and `pg` | Health checks and task API |
+| Database | PostgreSQL 15 | Persistent task storage |
+
+The Kubernetes setup includes a PostgreSQL StatefulSet with persistent storage, three backend replicas, and a frontend service.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Browser --> Frontend["React frontend<br/>Nginx"]
+    Frontend -->|" /api "| Backend["Node.js / Express API"]
+    Backend --> PostgreSQL[("PostgreSQL 15")]
+    GitHub["GitHub Actions"] -->|"Build and push"| DockerHub["Docker Hub"]
+    GitHub -->|"kubectl apply"| Kubernetes["Kubernetes / Minikube"]
 ```
-frontend/   React + Vite, nginx image (nginx proxies /api to the "backend" service)
-backend/    Express + pg: GET /health, GET /ready, CRUD /api/tasks, GET /metrics, tests
-k8s/        namespace, PostgreSQL StatefulSet + PVC, backend (3 replicas), frontend (NodePort 30080)
-.github/    CI/CD workflow + pull request template
+
+## Project structure
+
+| Path | Contents |
+| --- | --- |
+| `frontend/` | React + Vite application and Nginx container |
+| `backend/` | Express API, PostgreSQL access, health endpoints, and tests |
+| `k8s/` | Namespace, PostgreSQL, backend, and frontend manifests |
+| `.github/workflows/` | CI/CD workflow |
+| `docker-compose.yml` | Local three-service setup |
+
+## Run locally with Docker Compose
+
+From the project directory, use PowerShell:
+
+```powershell
+Copy-Item .env.example .env
 ```
 
-> **Origin and AI use.** The initial scaffold (app, Dockerfiles, manifests, first workflow)
-> was prototyped by one team member with the help of an AI assistant (Claude) and imported
-> as the first commit. All later changes are made by the three of us through pull requests.
+Edit `.env` and replace the placeholder `POSTGRES_PASSWORD` with a local password. Then start the app:
 
-## Team workflow
-
-- `main` is protected: no direct pushes, 1 review required, `test` job must pass.
-- One branch per task (`feat/...`), one issue per task, merge through a PR (see the template).
-- Reviews rotate: A reviews B, B reviews C, C reviews A.
-
-## 1. Run locally with Docker Compose
-
-```bash
-cp .env.example .env        # then change POSTGRES_PASSWORD
+```powershell
 docker compose up --build
 ```
-App: http://localhost:8080 - API: http://localhost:3000/health
 
-## 2. Tests
+- Frontend: <http://localhost:8080>
+- Backend health check: <http://localhost:3000/health>
 
-```bash
-cd backend && npm ci && npm test     # API tests with an in-memory repository (no database needed)
-cd ../frontend && npm ci && npm run build
+Stop the services with **Ctrl+C**. If needed, remove the containers with `docker compose down`.
+
+## Run tests
+
+Run these commands from the project directory:
+
+```powershell
+npm --prefix backend ci
+npm --prefix backend test
+npm --prefix frontend ci
+npm --prefix frontend run build
 ```
 
-## 3. Deploy on Kubernetes
+The backend tests use an in-memory repository and do not require PostgreSQL.
 
-**Option A - Docker Desktop Kubernetes** (Settings > Kubernetes > Enable): local images are visible to the cluster.
+## Deploy to Kubernetes
 
-**Option B - Minikube**
-```bash
-minikube start
-eval $(minikube docker-env)          # build images inside Minikube's Docker (no registry needed)
+These instructions use Minikube with Docker Desktop on Windows.
+
+### 1. Start Minikube and build the images
+
+```powershell
+minikube start --driver=docker
+minikube image build -t taskmanager-backend:v1 .\backend
+minikube image build -t taskmanager-frontend:v1 .\frontend
 ```
 
-Then, for both:
-```bash
-docker build -t taskmanager-backend:v1 backend
-docker build -t taskmanager-frontend:v1 frontend
+### 2. Create the namespace and database secret
 
+Apply the namespace:
+
+```powershell
 kubectl apply -f k8s/00-namespace.yaml
-kubectl -n taskmanager create secret generic postgres-secret \
-  --from-literal=POSTGRES_USER=taskuser \
-  --from-literal=POSTGRES_PASSWORD=<choose-a-password> \
-  --from-literal=POSTGRES_DB=tasks
+```
+
+Create the Kubernetes secret **once**, using the values in your local `.env` file:
+
+```powershell
+kubectl create secret generic postgres-secret --namespace taskmanager --from-env-file=.env
+```
+
+If `postgres-secret` already exists, skip this command. Never commit `.env` or paste its values into a public place.
+
+### 3. Apply the manifests and check the rollout
+
+```powershell
 kubectl apply -f k8s/
-kubectl -n taskmanager get pods -w
-minikube service frontend -n taskmanager --url     # Minikube only (Docker Desktop: http://localhost:30080)
+kubectl get pods -n taskmanager
+kubectl rollout status deployment/backend -n taskmanager
+kubectl rollout status deployment/frontend -n taskmanager
 ```
 
-## 4. CI/CD (GitHub Actions)
+Open the frontend:
 
-`test` (backend tests + frontend build) -> `build-push` (Docker Hub, tags `<sha>` and `latest`, main only)
--> `deploy` (kubectl on a **self-hosted runner** that can reach the cluster).
-`deploy-azure` is the Lab 3 step: kept in the file but **disabled** (see below).
-
-Setup (manual, nothing is created automatically):
-1. Create the GitHub repository and push this project.
-2. Repository secrets: `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN` (Docker Hub access token, not the password).
-3. Install a self-hosted runner on the machine running the cluster, with label `minikube`
-   (the name is just a label, it also works with Docker Desktop). `kubectl` must point to the cluster and `bash` must be on the PATH.
-4. Create the `postgres-secret` once (section 3).
-5. Push a visible change (e.g. the title in `frontend/src/App.jsx`) to `main`: the `deploy` job pins the new `<sha>` images and applies `k8s/`.
-
-**Azure job (disabled).** `deploy-azure` only runs when the repository *variable* `AZURE_DEPLOY_ENABLED` equals `true`.
-We never create it, so the job shows as *skipped* in the Actions tab and no Azure account is needed.
-
-## 5. Demo script
-
-```bash
-# a) scaling
-kubectl -n taskmanager get pods -l app=backend -o wide
-kubectl -n taskmanager scale deployment backend --replicas=5
-kubectl -n taskmanager scale deployment backend --replicas=3
-
-# b) self-healing
-kubectl -n taskmanager delete pod <a-backend-pod>
-kubectl -n taskmanager get pods -l app=backend -w
-
-# c) data survives a database restart
-kubectl -n taskmanager delete pod postgres-0
-
-# d) rolling update (change /health in backend/src/app.js first)
-docker build -t taskmanager-backend:v2 backend
-kubectl -n taskmanager set image deployment/backend backend=taskmanager-backend:v2
-kubectl -n taskmanager rollout status deployment/backend
-kubectl -n taskmanager rollout undo deployment/backend    # optional rollback
+```powershell
+minikube service frontend -n taskmanager --url
 ```
 
-`/health` returns the pod name and version. `/metrics` exposes Prometheus metrics.
+On Windows, keep that terminal open while using the printed URL. The frontend service is also configured on NodePort `30080`.
 
-## Notes
-- PostgreSQL uses the official `postgres:15` image and a 1 Gi PVC.
-- No real secret is committed; `.env` is git-ignored; the Kubernetes Secret is created by hand.
+## CI/CD with GitHub Actions
+
+The workflow in `.github/workflows/ci.yml` runs:
+
+1. **Test:** backend tests and frontend production build.
+2. **Build and push:** on pushes to `main`, build both Docker images and push commit-SHA and `latest` tags to Docker Hub.
+3. **Deploy:** apply the Kubernetes manifests and wait for the backend and frontend rollouts.
+
+Before using the workflow:
+
+- Add repository secrets named `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN`. Use a Docker Hub access token, not your account password.
+- Create the Docker Hub repositories `taskmanager-backend` and `taskmanager-frontend`.
+- Keep Minikube running and the self-hosted GitHub Actions runner online. The runner must have the `minikube` label, `kubectl` access to the cluster, and Bash available.
+
+The `deploy-azure` job is retained for the earlier lab but disabled unless the repository variable `AZURE_DEPLOY_ENABLED` is set to `true`. Azure credentials are not required for this project.
+
+## Lab demonstration
+
+### Scale the backend
+
+```powershell
+kubectl scale deployment backend --replicas=5 -n taskmanager
+kubectl get deployment backend -n taskmanager
+kubectl scale deployment backend --replicas=3 -n taskmanager
+```
+
+### Demonstrate a rolling update
+
+After making a backend change, build a new image tag and update the Deployment:
+
+```powershell
+minikube image build -t taskmanager-backend:v2 .\backend
+kubectl set image deployment/backend backend=taskmanager-backend:v2 -n taskmanager
+kubectl rollout status deployment/backend -n taskmanager
+```
+
+Optional rollback:
+
+```powershell
+kubectl rollout undo deployment/backend -n taskmanager
+```
+
+### Additional orchestration checks
+
+Delete one backend pod and watch Kubernetes replace it:
+
+```powershell
+kubectl get pods -l app=backend -n taskmanager
+kubectl delete pod <backend-pod-name> -n taskmanager
+kubectl get pods -l app=backend -n taskmanager --watch
+```
+
+PostgreSQL data is stored on a persistent volume. Deleting the `postgres-0` pod lets you observe the StatefulSet recreate it:
+
+```powershell
+kubectl delete pod postgres-0 -n taskmanager
+kubectl get pods -n taskmanager --watch
+```
+
+The backend exposes `/health`, `/ready`, and `/metrics` endpoints.
+
+## Team workflow and attribution
+
+- Protect `main`: no direct pushes, require one review, and require the `test` job to pass.
+- Use one issue and one `feat/...` branch per task; merge changes through pull requests.
+- Rotate reviews among team members.
+
+The initial scaffold (application, Dockerfiles, manifests, and first workflow) was prototyped by one team member with help from Claude and imported as the first commit. Later changes are made by the team through pull requests.
+
+## Security notes
+
+- `.env` is ignored by Git. Commit `.env.example` only, and use your own local password in `.env`.
+- The Kubernetes `postgres-secret` is created locally and is not stored in the repository.
+- Do not put Docker Hub access tokens, database passwords, or other credentials in source files or commit history.
