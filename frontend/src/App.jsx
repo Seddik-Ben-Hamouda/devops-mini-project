@@ -59,7 +59,7 @@ export default function App() {
       </form>
       <div className="toolbar">
         <span className="counter">{tasks.length} tasks · {doneCount} done</span>
-        <div className="tabs">
+        <div className="tabs" role="group" aria-label="Filter tasks">
           {['all', 'active', 'done'].map((f) => (
             <button key={f} type="button" className={filter === f ? 'tab active' : 'tab'} onClick={() => setFilter(f)} aria-pressed={filter === f}>
               {f[0].toUpperCase() + f.slice(1)}
@@ -67,22 +67,22 @@ export default function App() {
           ))}
         </div>
       </div>
-      {loading && <p className="state">Loading tasks…</p>}
+      {loading && <p className="state" role="status">Loading tasks…</p>}
       <ul>
         {visible.map((t) => (
           <li key={t.id}>
-            <input type="checkbox" checked={t.done} onChange={() => toggle(t)} aria-label="done" />
+            <input type="checkbox" checked={t.done} onChange={() => toggle(t)} aria-label={`Mark "${t.title}" as done`} />
             {editing?.id === t.id ? (
               <>
-                <input value={editing.title} onChange={(e) => setEditing({ ...editing, title: e.target.value })} maxLength={200} />
+                <input value={editing.title} onChange={(e) => setEditing({ ...editing, title: e.target.value })} maxLength={200} aria-label={`Edit title of ${t.title}`} />
                 <button onClick={saveEdit}>Save</button>
                 <button onClick={() => setEditing(null)}>Cancel</button>
               </>
             ) : (
               <>
                 <span className={t.done ? 'done' : ''}>{t.title}</span>
-                <button onClick={() => setEditing({ id: t.id, title: t.title })}>Edit</button>
-                <button onClick={() => remove(t)}>Delete</button>
+                <button onClick={() => setEditing({ id: t.id, title: t.title })} aria-label={`Edit ${t.title}`}>Edit</button>
+                <button onClick={() => remove(t)} aria-label={`Delete ${t.title}`}>Delete</button>
               </>
             )}
           </li>
