@@ -38,6 +38,13 @@ function createApp(repo) {
     return id;
   };
 
+  app.get('/api/tasks/stats', async (req, res, next) => {
+    try {
+      const rows = await repo.list();
+      const done = rows.filter((t) => t.done).length;
+      res.json({ total: rows.length, done, pending: rows.length - done });
+    } catch (e) { next(e); }
+  });
   app.get('/api/tasks', async (req, res, next) => {
     try {
       let rows = await repo.list();

@@ -84,3 +84,11 @@ test('GET /api/tasks filters by done', async () => {
   assert.ok(list.some((t) => t.id === b.id) && list.every((t) => t.done === false));
   assert.strictEqual((await call('GET', '/api/tasks?done=maybe')).status, 400);
 });
+
+test('GET /api/tasks/stats returns counts', async () => {
+  const all = await (await call('GET', '/api/tasks')).json();
+  const done = all.filter((t) => t.done).length;
+  const r = await call('GET', '/api/tasks/stats');
+  assert.strictEqual(r.status, 200);
+  assert.deepStrictEqual(await r.json(), { total: all.length, done, pending: all.length - done });
+});
