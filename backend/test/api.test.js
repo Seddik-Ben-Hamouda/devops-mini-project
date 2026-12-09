@@ -73,3 +73,14 @@ test('GET /metrics exposes Prometheus metrics', async () => {
   assert.match(text, /process_cpu_user_seconds_total/);
   assert.match(text, /http_request_duration_seconds_count\{[^}]*route="\/health"/);
 });
+
+test('GET /api/tasks filters by done', async () => {
+  const a = await (await call('POST', '/api/tasks', { title: 'filter-a' })).json();
+  const b = await (await call('POST', '/api/tasks', { title: 'filter-b' })).json();
+  await call('PUT', `/api/tasks/${a.id}`, { done: true });
+  let list = await (await call('GET', '/api/tasks?done=true')).json();
+  assert.ok(list.some((t) => t.id === a.id) && list.every((t) => t.done === true));
+  list = await (await call('GET', '/api/tasks?done=false')).json();
+  assert.ok(list.some((t) => t.id === b.id) && list.every((t) => t.done === false));
+  assert.strictEqual((await call('GET', '/api/tasks?done=maybe')).status, 400);
+});

@@ -39,7 +39,15 @@ function createApp(repo) {
   };
 
   app.get('/api/tasks', async (req, res, next) => {
-    try { res.json(await repo.list()); } catch (e) { next(e); }
+    try {
+      let rows = await repo.list();
+      const { done } = req.query;
+      if (done !== undefined) {
+        if (done !== 'true' && done !== 'false') return res.status(400).json({ error: 'done must be true or false' });
+        rows = rows.filter((t) => t.done === (done === 'true'));
+      }
+      res.json(rows);
+    } catch (e) { next(e); }
   });
   app.post('/api/tasks', async (req, res, next) => {
     try {
